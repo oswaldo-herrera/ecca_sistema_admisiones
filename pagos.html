@@ -82,6 +82,7 @@
         <button class="btn btn-primary btn-sm" id="tab-alumno" onclick="cambiarTab('alumno')"><i class="fas fa-user"></i> Por Alumno</button>
         <button class="btn btn-secondary btn-sm" id="tab-grupo" onclick="cambiarTab('grupo')"><i class="fas fa-people-group"></i> Por Grupo</button>
         <button class="btn btn-secondary btn-sm" id="tab-corte" onclick="cambiarTab('corte')"><i class="fas fa-chart-bar"></i> Corte de Pagos</button>
+        <button class="btn btn-secondary btn-sm" id="tab-reinscripciones" onclick="cambiarTab('reinscripciones')"><i class="fas fa-rotate"></i> Reinscripciones</button>
         <button class="btn btn-secondary btn-sm" id="tab-corte-diario" onclick="abrirCorteDiario()" style="display:none"><i class="fas fa-calendar-day"></i> Corte Diario</button>
       </div>
 
@@ -353,6 +354,40 @@
 
       </div><!-- /panel-corte -->
 
+      <!-- ===== TAB: REINSCRIPCIONES ===== -->
+      <div id="panel-reinscripciones" style="display:none">
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-body">
+            <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+              <div class="field">
+                <label class="field-label"><i class="fas fa-graduation-cap" style="color:var(--gold)"></i> Ciclo escolar</label>
+                <select class="field-select" id="ri-ciclo" onchange="cargarReinscripciones()" style="min-width:160px">
+                  <option value="2027">2026 – 2027</option>
+                  <option value="2026">2025 – 2026</option>
+                  <option value="2028">2027 – 2028</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label"><i class="fas fa-people-group" style="color:var(--gold)"></i> Grupo</label>
+                <select class="field-select" id="ri-grupo" onchange="cargarReinscripciones()" style="min-width:180px">
+                  <option value="">— Todos —</option>
+                </select>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="cargarReinscripciones()"><i class="fas fa-rotate"></i> Actualizar</button>
+            </div>
+          </div>
+        </div>
+        <div class="stats-row" id="ri-stats" style="margin-bottom:14px"></div>
+        <div class="card">
+          <div class="card-body" style="padding:0">
+            <div id="ri-wrap" style="padding:40px;text-align:center;color:var(--text-muted)">
+              <i class="fas fa-rotate" style="font-size:28px;display:block;margin-bottom:8px;color:var(--border)"></i>
+              Selecciona el ciclo para ver las reinscripciones registradas.
+            </div>
+          </div>
+        </div>
+      </div><!-- /panel-reinscripciones -->
+
     </div><!-- /page-body -->
   </div><!-- /main-content -->
 </div><!-- /layout -->
@@ -565,14 +600,17 @@ let _editingCargoId = null;
 
 /* ---- Tabs ---- */
 function cambiarTab(t) {
-  ['alumno','grupo','corte'].forEach(k => {
-    $('panel-' + k).style.display = k === t ? 'block' : 'none';
-    $('tab-' + k).className = 'btn btn-sm ' + (k === t ? 'btn-primary' : 'btn-secondary');
+  ['alumno','grupo','corte','reinscripciones'].forEach(k => {
+    const panel = $('panel-' + k);
+    if (panel) panel.style.display = k === t ? 'block' : 'none';
+    const btn = $('tab-' + k);
+    if (btn) btn.className = 'btn btn-sm ' + (k === t ? 'btn-primary' : 'btn-secondary');
   });
   const btnCD = $('tab-corte-diario');
   if (btnCD) btnCD.className = 'btn btn-sm btn-secondary';
   if (t === 'grupo') cargarGruposSelect();
   if (t === 'corte') iniciarCorte();
+  if (t === 'reinscripciones') iniciarReinscripciones();
 }
 
 function abrirCorteDiario() {
@@ -1976,6 +2014,214 @@ function descargarReciboCargo(cargoId) {
       </div>
     </div>`;
   window.print();
+}
+
+/* ════════════════════════════════════════════
+   REINSCRIPCIONES
+════════════════════════════════════════════ */
+let _riGruposLoaded = false;
+
+async function iniciarReinscripciones() {
+  if (!_riGruposLoaded) {
+    _riGruposLoaded = true;
+    try {
+      if (!_grupos.length) _grupos = await getGrupos();
+      const sel = $('ri-grupo');
+      _grupos.forEach(g => {
+        const o = document.createElement('option');
+        o.value = g.id; o.textContent = g.nombre + (g.modalidad ? ' · ' + g.modalidad : '');
+        sel.appendChild(o);
+      });
+    } catch(e) { console.error('[ri] grupos:', e); }
+  }
+  cargarReinscripciones();
+}
+
+const _RI_MODS = ['Cuatrimestral','Semestral','Sabatino','Sin modalidad'];
+const _RI_MOD_COLORS = { Cuatrimestral:'#1e3a5f', Semestral:'#14532d', Sabatino:'#7c3a00', 'Sin modalidad':'#4b5563' };
+const _RI_MOD_ICONS  = { Cuatrimestral:'si-blue', Semestral:'si-green', Sabatino:'si-gold', 'Sin modalidad':'si-red' };
+
+async function cargarReinscripciones() {
+  const ciclo   = $('ri-ciclo')?.value || '2027';
+  const grupoId = $('ri-grupo')?.value || '';
+  const wrap    = $('ri-wrap');
+  const stats   = $('ri-stats');
+  wrap.innerHTML = '<div style="padding:30px;text-align:center"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>';
+  stats.innerHTML = '';
+
+  try {
+    const desde = (parseInt(ciclo) - 1) + '-07-01';
+    const hasta = ciclo + '-08-31';
+
+    const { data: pagosRaw, error } = await _sb.from('pagos')
+      .select('folio, monto, fecha_pago, estado, forma_pago')
+      .eq('concepto', 'Reinscripción')
+      .gte('fecha_pago', desde)
+      .lte('fecha_pago', hasta);
+    if (error) throw error;
+
+    const pagos = (pagosRaw || []).filter(p => p.estado === 'confirmado' || !p.estado);
+    const foliosSet = [...new Set(pagos.map(p => p.folio))];
+
+    if (!foliosSet.length) {
+      wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-muted)"><i class="fas fa-rotate" style="font-size:28px;display:block;margin-bottom:8px;color:var(--border)"></i>No hay reinscripciones registradas para este ciclo.</div>';
+      return;
+    }
+
+    const { data: alums } = await _sb.from('inscripciones').select('folio, nombre, grupo_id').in('folio', foliosSet);
+    const alumMap = {};
+    (alums || []).forEach(a => { alumMap[a.folio] = a; });
+
+    // Construir registros con grupo y modalidad
+    let records = foliosSet.map(folio => {
+      const alum  = alumMap[folio] || {};
+      const grupo = _grupos.find(g => g.id === alum.grupo_id) || {};
+      const pago  = pagos.filter(p => p.folio === folio).sort((x,y) => (y.fecha_pago||'').localeCompare(x.fecha_pago||''))[0];
+      return { folio, nombre: alum.nombre || '(sin nombre)', grupo, modalidad: _nombreModalidad(grupo.modalidad, grupo.nombre), pago };
+    });
+
+    if (grupoId) records = records.filter(r => String(r.grupo.id) === grupoId);
+
+    if (!records.length) {
+      wrap.innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted)">Sin resultados para el grupo seleccionado.</div>';
+      return;
+    }
+
+    // Agrupar por modalidad
+    const porMod = {};
+    _RI_MODS.forEach(m => { porMod[m] = []; });
+    records.forEach(r => { (porMod[r.modalidad] = porMod[r.modalidad] || []).push(r); });
+
+    const totalMonto = records.reduce((s,r) => s + parseFloat(r.pago?.monto||0), 0);
+
+    // Stats cards: total + uno por modalidad
+    let statsHtml = `
+      <div class="stat-card">
+        <div class="stat-icon si-gold"><i class="fas fa-rotate"></i></div>
+        <div><div class="stat-val">${records.length}</div><div class="stat-lbl">Total reinscritos</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon si-purple"><i class="fas fa-circle-dollar-to-slot"></i></div>
+        <div><div class="stat-val">${fmtMoney(totalMonto)}</div><div class="stat-lbl">Total recaudado</div></div>
+      </div>`;
+    _RI_MODS.forEach(mod => {
+      if (!porMod[mod]?.length) return;
+      statsHtml += `
+        <div class="stat-card">
+          <div class="stat-icon ${_RI_MOD_ICONS[mod]}"><i class="fas fa-users"></i></div>
+          <div><div class="stat-val">${porMod[mod].length}</div><div class="stat-lbl">${mod}</div></div>
+        </div>`;
+    });
+    stats.innerHTML = statsHtml;
+
+    // Secciones por modalidad
+    const TH = 'padding:9px 12px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.4px';
+    const TD = 'padding:9px 12px;border-bottom:1px solid var(--border);font-size:12px';
+    const TDB = 'padding:9px 12px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600';
+    const TDR = 'padding:9px 12px;border-bottom:1px solid var(--border);font-size:12px;text-align:right;font-weight:600;color:var(--navy)';
+
+    let sectionsHtml = '';
+    _RI_MODS.forEach(mod => {
+      const recs = porMod[mod];
+      if (!recs.length) return;
+      const sub = recs.reduce((s,r) => s + parseFloat(r.pago?.monto||0), 0);
+      const rows = recs.map(r => {
+        const f = r.pago?.fecha_pago ? new Date(r.pago.fecha_pago+'T12:00:00').toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+        return `<tr>
+          <td style="${TD};color:var(--text-muted)">${esc(r.folio)}</td>
+          <td style="${TDB}">${esc(r.nombre)}</td>
+          <td style="${TD}">${esc(r.grupo?.nombre||'—')}</td>
+          <td style="${TD}">${f}</td>
+          <td style="${TDR}">${fmtMoney(parseFloat(r.pago?.monto||0))}</td>
+        </tr>`;
+      }).join('');
+      sectionsHtml += `
+        <div style="margin-bottom:20px">
+          <div style="background:${_RI_MOD_COLORS[mod]};color:#fff;padding:10px 14px;border-radius:var(--r-sm) var(--r-sm) 0 0;display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:13px;font-weight:700"><i class="fas fa-users" style="margin-right:6px"></i>${esc(mod)} — ${recs.length} alumno${recs.length!==1?'s':''}</span>
+            <span style="font-size:12px;font-weight:600">${fmtMoney(sub)}</span>
+          </div>
+          <div style="overflow-x:auto;border:1px solid var(--border);border-top:none;border-radius:0 0 var(--r-sm) var(--r-sm)">
+            <table style="width:100%;border-collapse:collapse">
+              <thead><tr style="background:var(--navy);color:#fff">
+                <th style="${TH}">FOLIO</th><th style="${TH}">ALUMNO</th>
+                <th style="${TH}">GRUPO</th><th style="${TH}">FECHA PAGO</th>
+                <th style="${TH};text-align:right">MONTO</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>`;
+    });
+
+    wrap.innerHTML = `
+      <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+        <button class="btn btn-secondary btn-sm" onclick="exportarReinscripcionesPdf()">
+          <i class="fas fa-file-pdf"></i> Descargar PDF
+        </button>
+      </div>
+      ${sectionsHtml}`;
+
+    window._riData = { records, porMod, ciclo, totalMonto };
+
+  } catch(e) {
+    wrap.innerHTML = '<div style="padding:30px;text-align:center;color:#b91c1c">Error: ' + esc(e.message) + '</div>';
+  }
+}
+
+function exportarReinscripcionesPdf() {
+  const d = window._riData;
+  if (!d) { toast('Carga primero los datos.', 'warn'); return; }
+
+  let tables = '';
+  _RI_MODS.forEach(mod => {
+    const recs = d.porMod[mod];
+    if (!recs?.length) return;
+    const sub = recs.reduce((s,r) => s + parseFloat(r.pago?.monto||0), 0);
+    const rows = recs.map(r => {
+      const f = r.pago?.fecha_pago ? new Date(r.pago.fecha_pago+'T12:00:00').toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+      return `<tr><td>${esc(r.folio)}</td><td>${esc(r.nombre)}</td><td>${esc(r.grupo?.nombre||'—')}</td><td>${f}</td><td class="r">${fmtMoney(parseFloat(r.pago?.monto||0))}</td></tr>`;
+    }).join('');
+    tables += `
+      <div class="mb">
+        <div class="mh" style="background:${_RI_MOD_COLORS[mod]}">${esc(mod)} · ${recs.length} alumno${recs.length!==1?'s':''} · ${fmtMoney(sub)}</div>
+        <table><thead><tr><th>Folio</th><th>Alumno</th><th>Grupo</th><th>Fecha Pago</th><th class="r">Monto</th></tr></thead>
+        <tbody>${rows}</tbody></table>
+      </div>`;
+  });
+
+  const statCards = [
+    `<div class="sc"><div class="sv">${d.records.length}</div><div class="sl">Total reinscritos</div></div>`,
+    `<div class="sc"><div class="sv">${fmtMoney(d.totalMonto)}</div><div class="sl">Total recaudado</div></div>`,
+    ..._RI_MODS.filter(m => d.porMod[m]?.length).map(m =>
+      `<div class="sc"><div class="sv">${d.porMod[m].length}</div><div class="sl">${m}</div></div>`)
+  ].join('');
+
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Reinscripciones ${d.ciclo}</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:11px;color:#1e293b;margin:24px}
+    h1{font-size:17px;margin:0 0 2px;color:#1e2a4a}
+    .sub{font-size:10px;color:#64748b;margin-bottom:14px}
+    .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+    .sc{background:#f1f5f9;border:1px solid #dde3ea;border-radius:6px;padding:8px 14px;text-align:center;min-width:100px}
+    .sv{font-size:17px;font-weight:800;color:#1e2a4a}.sl{font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:.5px}
+    .mb{margin-bottom:16px}.mh{color:#fff;padding:7px 10px;font-weight:700;font-size:11px;border-radius:4px 4px 0 0}
+    table{width:100%;border-collapse:collapse;border:1px solid #dde3ea;border-top:none;font-size:10px}
+    thead tr{background:#f8fafc}th{padding:5px 8px;border:1px solid #dde3ea;font-weight:700;text-align:left}
+    td{padding:5px 8px;border:1px solid #dde3ea}.r{text-align:right;font-weight:600}
+    @media print{@page{margin:15mm}body{margin:0}}
+  </style></head><body>
+  <h1>Reinscripciones Ciclo ${parseInt(d.ciclo)-1}–${d.ciclo}</h1>
+  <div class="sub">ECCA Prepa León · Generado el ${new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'long',year:'numeric'})}</div>
+  <div class="stats">${statCards}</div>
+  ${tables}
+  </bod${''}y></htm${''}l>`;
+
+  const win = window.open('', '_blank');
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 600);
 }
 
 /* ---- Init ---- */
