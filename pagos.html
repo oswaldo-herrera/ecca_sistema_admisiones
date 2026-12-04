@@ -361,7 +361,7 @@
             <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
               <div class="field">
                 <label class="field-label"><i class="fas fa-graduation-cap" style="color:var(--gold)"></i> Ciclo escolar</label>
-                <select class="field-select" id="ri-ciclo" onchange="cargarReinscripciones()" style="min-width:160px">
+                <select class="field-select" id="ri-ciclo" onchange="_riPeriodo='todos';cargarReinscripciones()" style="min-width:160px">
                   <option value="2027">2026 – 2027</option>
                   <option value="2026">2025 – 2026</option>
                   <option value="2028">2027 – 2028</option>
@@ -375,6 +375,8 @@
               </div>
               <button class="btn btn-primary btn-sm" onclick="cargarReinscripciones()"><i class="fas fa-rotate"></i> Actualizar</button>
             </div>
+            <!-- Pestañas de período -->
+            <div id="ri-period-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"></div>
           </div>
         </div>
         <div class="stats-row" id="ri-stats" style="margin-bottom:14px"></div>
@@ -2020,6 +2022,43 @@ function descargarReciboCargo(cargoId) {
    REINSCRIPCIONES
 ════════════════════════════════════════════ */
 let _riGruposLoaded = false;
+let _riPeriodo = 'todos';
+
+const _RI_PERIODOS = [
+  { id: 'sem-ago-dic', label: 'Sem. Ago–Dic', icon: 'fa-calendar-minus', color: '#14532d',
+    getRange: y => ({ desde: `${y-1}-08-01`, hasta: `${y-1}-12-31` }), mods: ['Semestral'] },
+  { id: 'sem-ene-jul', label: 'Sem. Ene–Jul', icon: 'fa-calendar-plus', color: '#14532d',
+    getRange: y => ({ desde: `${y}-01-01`, hasta: `${y}-07-31` }), mods: ['Semestral'] },
+  { id: 'cuat-sep-dic', label: 'Cuat. Sep–Dic', icon: 'fa-calendar-minus', color: '#1e3a5f',
+    getRange: y => ({ desde: `${y-1}-09-01`, hasta: `${y-1}-12-31` }), mods: ['Cuatrimestral','Sabatino'] },
+  { id: 'cuat-ene-may', label: 'Cuat. Ene–May', icon: 'fa-calendar-day', color: '#1e3a5f',
+    getRange: y => ({ desde: `${y}-01-01`, hasta: `${y}-05-31` }), mods: ['Cuatrimestral','Sabatino'] },
+  { id: 'cuat-may-ago', label: 'Cuat. May–Ago', icon: 'fa-calendar-plus', color: '#1e3a5f',
+    getRange: y => ({ desde: `${y}-05-01`, hasta: `${y}-08-31` }), mods: ['Cuatrimestral','Sabatino'] },
+  { id: 'todos', label: 'Todos', icon: 'fa-list', color: '#4b5563',
+    getRange: y => ({ desde: `${y-1}-07-01`, hasta: `${y}-08-31` }), mods: null },
+];
+
+function renderRiPeriodTabs() {
+  const wrap = $('ri-period-tabs');
+  if (!wrap) return;
+  const y = parseInt($('ri-ciclo')?.value || '2027');
+  wrap.innerHTML = _RI_PERIODOS.map(p => {
+    const active = _riPeriodo === p.id;
+    const range  = p.getRange(y);
+    const yr1    = range.desde.slice(0,4);
+    const yr2    = range.hasta.slice(0,4);
+    const yrLabel = yr1 === yr2 ? yr1 : `${yr1}/${yr2}`;
+    return `<button class="btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}" onclick="cambiarPeriodo('${p.id}')" style="font-size:11px">
+      <i class="fas ${p.icon}"></i> ${esc(p.label)} <span style="opacity:.7;font-size:10px">${yrLabel}</span>
+    </button>`;
+  }).join('');
+}
+
+function cambiarPeriodo(p) {
+  _riPeriodo = p;
+  cargarReinscripciones();
+}
 
 async function iniciarReinscripciones() {
   if (!_riGruposLoaded) {
@@ -2043,15 +2082,19 @@ const _RI_MOD_ICONS  = { Cuatrimestral:'si-blue', Semestral:'si-green', Sabatino
 
 async function cargarReinscripciones() {
   const ciclo   = $('ri-ciclo')?.value || '2027';
+  const y       = parseInt(ciclo);
   const grupoId = $('ri-grupo')?.value || '';
   const wrap    = $('ri-wrap');
   const stats   = $('ri-stats');
+
+  renderRiPeriodTabs();
   wrap.innerHTML = '<div style="padding:30px;text-align:center"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>';
   stats.innerHTML = '';
 
   try {
-    const desde = (parseInt(ciclo) - 1) + '-07-01';
-    const hasta = ciclo + '-08-31';
+    const periodoObj = _RI_PERIODOS.find(p => p.id === _riPeriodo) || _RI_PERIODOS.at(-1);
+    const { desde, hasta } = periodoObj.getRange(y);
+    const periodoLabel = `${periodoObj.label} ${desde.slice(0,4)}`;
 
     const { data: pagosRaw, error } = await _sb.from('pagos')
       .select('folio, monto, fecha_pago, estado, forma_pago')
@@ -2064,7 +2107,7 @@ async function cargarReinscripciones() {
     const foliosSet = [...new Set(pagos.map(p => p.folio))];
 
     if (!foliosSet.length) {
-      wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-muted)"><i class="fas fa-rotate" style="font-size:28px;display:block;margin-bottom:8px;color:var(--border)"></i>No hay reinscripciones registradas para este ciclo.</div>';
+      wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-muted)"><i class="fas fa-rotate" style="font-size:28px;display:block;margin-bottom:8px;color:var(--border)"></i>No hay reinscripciones registradas para este período.</div>';
       return;
     }
 
@@ -2080,10 +2123,15 @@ async function cargarReinscripciones() {
       return { folio, nombre: alum.nombre || '(sin nombre)', grupo, modalidad: _nombreModalidad(grupo.modalidad, grupo.nombre), pago };
     });
 
+    // Filtrar por modalidades del período seleccionado
+    if (periodoObj.mods) {
+      records = records.filter(r => periodoObj.mods.includes(r.modalidad));
+    }
+
     if (grupoId) records = records.filter(r => String(r.grupo.id) === grupoId);
 
     if (!records.length) {
-      wrap.innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted)">Sin resultados para el grupo seleccionado.</div>';
+      wrap.innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted)">Sin resultados para el período y grupo seleccionados.</div>';
       return;
     }
 
@@ -2162,7 +2210,7 @@ async function cargarReinscripciones() {
       </div>
       ${sectionsHtml}`;
 
-    window._riData = { records, porMod, ciclo, totalMonto };
+    window._riData = { records, porMod, ciclo, totalMonto, periodoLabel };
 
   } catch(e) {
     wrap.innerHTML = '<div style="padding:30px;text-align:center;color:#b91c1c">Error: ' + esc(e.message) + '</div>';
@@ -2211,7 +2259,7 @@ function exportarReinscripcionesPdf() {
     td{padding:5px 8px;border:1px solid #dde3ea}.r{text-align:right;font-weight:600}
     @media print{@page{margin:15mm}body{margin:0}}
   </style></head><body>
-  <h1>Reinscripciones Ciclo ${parseInt(d.ciclo)-1}–${d.ciclo}</h1>
+  <h1>Reinscripciones Ciclo ${parseInt(d.ciclo)-1}–${d.ciclo} · ${d.periodoLabel || 'Todos los períodos'}</h1>
   <div class="sub">ECCA Prepa León · Generado el ${new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'long',year:'numeric'})}</div>
   <div class="stats">${statCards}</div>
   ${tables}

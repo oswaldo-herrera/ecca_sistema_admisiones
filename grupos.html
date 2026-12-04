@@ -78,6 +78,11 @@
         <div class="page-title">Grupos</div>
         <div class="page-sub">Cree grupos y asigne alumnos para organizar el control escolar.</div>
       </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn btn-secondary btn-sm" onclick="descargarGruposPdf()" id="btn-pdf-grupos" style="display:none">
+          <i class="fas fa-file-pdf"></i> Descargar PDF
+        </button>
+      </div>
     </div>
 
     <div class="page-body">
@@ -299,6 +304,11 @@ function renderGrupos(counts) {
       sc('book-open',       '#15803d', semAlum,         'Semestral') +
       sc('moon',            '#7c3aed', sabAlum,         'Sabatino') +
       (cerrados.length ? sc('lock', '#6b7280', cerrados.length, 'Grupos cerrados') : '');
+    // guardar para PDF
+    window._gruposCounts  = counts;
+    window._gruposStats   = { totalAlum, activos: activos.length, cuatAlum, semAlum, sabAlum, cerrados: cerrados.length };
+    const btnPdf = $('btn-pdf-grupos');
+    if (btnPdf) btnPdf.style.display = '';
   }
   // ─────────────────────────────────────────────────────────
   const cont = $('grupo-grid');
@@ -351,6 +361,87 @@ function renderGrupos(counts) {
 }
 
 /* ---- Cerrar / reabrir grupo ---- */
+function descargarGruposPdf() {
+  const counts = window._gruposCounts || {};
+  const st     = window._gruposStats  || {};
+  const fecha  = new Date().toLocaleDateString('es-MX', { day:'2-digit', month:'long', year:'numeric' });
+
+  const MOD_COLOR = { cuatri:'#1e3a5f', sem:'#14532d', sab:'#7c3a00', cerrado:'#6b7280' };
+  function modColor(g) {
+    if (g.cerrado) return MOD_COLOR.cerrado;
+    const m = (g.modalidad||'').toLowerCase();
+    if ((g.nombre||'').toLowerCase().includes('sab') || g.sabatino) return MOD_COLOR.sab;
+    if (m.includes('cuatri')) return MOD_COLOR.cuatri;
+    if (m.includes('sem'))    return MOD_COLOR.sem;
+    return '#374151';
+  }
+
+  const rows = _grupos.map(g => {
+    const c   = counts[g.id] || { n:0, h:0, m:0 };
+    const est = g.cerrado ? '<span style="color:#dc2626;font-weight:700">CERRADO</span>' : '<span style="color:#15803d;font-weight:700">Activo</span>';
+    return `<tr>
+      <td style="font-weight:700;color:${modColor(g)}">${esc(g.nombre)}</td>
+      <td>${esc(g.modalidad||'—')}</td>
+      <td>${esc(g.ciclo||'—')}</td>
+      <td style="text-align:center;font-weight:700">${c.n}</td>
+      <td style="text-align:center;color:#3b82f6">${c.h}</td>
+      <td style="text-align:center;color:#ec4899">${c.m}</td>
+      <td style="text-align:center">${est}</td>
+    </tr>`;
+  }).join('');
+
+  const sc = (val, lbl, color) =>
+    `<div style="background:#f8fafc;border:1px solid #dde3ea;border-radius:6px;padding:8px 16px;text-align:center;min-width:90px">
+      <div style="font-size:20px;font-weight:800;color:${color}">${val}</div>
+      <div style="font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:.5px">${lbl}</div>
+    </div>`;
+
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Grupos ECCA</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:11px;color:#1e293b;margin:20px 24px}
+    h1{font-size:17px;margin:0 0 2px;color:#1e2a4a}.sub{font-size:10px;color:#64748b;margin-bottom:14px}
+    .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+    table{width:100%;border-collapse:collapse;font-size:10px}
+    thead tr{background:#1e2a4a;color:#fff}th{padding:6px 8px;text-align:left;font-weight:700;font-size:10px}
+    td{padding:5px 8px;border-bottom:1px solid #e2e8f0}
+    tr:nth-child(even) td{background:#f8fafc}
+    @media print{@page{size:letter landscape;margin:10mm 8mm}body{margin:0}}
+  </style></head><body>
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;border-bottom:2px solid #1e2a4a;padding-bottom:8px">
+    <div><div style="font-size:17px;font-weight:800;color:#1e2a4a">ECCA Prepa León</div>
+    <div style="font-size:10px;color:#6b7280">Sistema de Admisiones</div></div>
+  </div>
+  <h1>Reporte de Grupos</h1>
+  <div class="sub">Generado el ${fecha}</div>
+  <div class="stats">
+    ${sc(st.totalAlum,    'Alumnos activos', '#1e2a4a')}
+    ${sc(st.activos,      'Grupos activos',  '#d97706')}
+    ${sc(st.cuatAlum,     'Cuatrimestral',   '#1e3a5f')}
+    ${sc(st.semAlum,      'Semestral',       '#15803d')}
+    ${sc(st.sabAlum,      'Sabatino',        '#7c3aed')}
+    ${st.cerrados ? sc(st.cerrados, 'Cerrados', '#6b7280') : ''}
+  </div>
+  <table>
+    <thead><tr>
+      <th>Grupo</th><th>Modalidad</th><th>Ciclo</th>
+      <th style="text-align:center">Total</th><th style="text-align:center">H</th><th style="text-align:center">M</th>
+      <th style="text-align:center">Estado</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div style="margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:60px;font-size:10px">
+    <div style="text-align:center"><div style="border-top:1px solid #374151;margin-bottom:4px"></div>Dirección</div>
+    <div style="text-align:center"><div style="border-top:1px solid #374151;margin-bottom:4px"></div>Control Escolar</div>
+  </div>
+  </bod${''}y></htm${''}l>`;
+
+  const win = window.open('', '_blank');
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 500);
+}
+
 async function toggleCerrarGrupo(id, estaCerrado) {
   const accion = estaCerrado ? 'reabrir' : 'cerrar';
   if (!confirm(`¿Deseas ${accion} este grupo?`)) return;
