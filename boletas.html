@@ -490,7 +490,7 @@ window.onload=function(){
   setTimeout(function(){window.print();},500);
   window.onafterprint=function(){window.close();};
 };<\/script>
-</body></html>`);
+</bod${''}y></htm${''}l>`);
   win.document.close();
 }
 // ──────────────────────────────────────────────────────────────────────────
@@ -615,7 +615,7 @@ async function generarBoletas() {
       if (aprobado === false) totalRep++;
 
       const filas = materiasActivas.map((m, idx) => {
-        const v = ac[m.id];
+        const v = NORM(m.nombre) === 'deportes' ? depCalMap[a.folio] : ac[m.id];
         const val = (v !== null && v !== undefined) ? parseFloat(v) : null;
         const est = val === null
           ? `<span class="badge-sc">Sin calificar</span>`
@@ -675,7 +675,9 @@ async function generarBoletas() {
 
       let sumaProm = 0, cntProm = 0;
       const filas = materiasActivas.map((m, idx) => {
-        const mCals = ac[m.id] || {};
+        const mCals = NORM(m.nombre) === 'deportes'
+          ? (depCalMap[a.folio] && typeof depCalMap[a.folio] === 'object' ? depCalMap[a.folio] : {})
+          : (ac[m.id] || {});
         let sumaM = 0, cntM = 0;
         const cols = PERIODOS_GENERAL.map(p => {
           const v = mCals[p];

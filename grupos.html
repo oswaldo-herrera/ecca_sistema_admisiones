@@ -81,6 +81,7 @@
     </div>
 
     <div class="page-body">
+      <div id="grupos-stats" style="display:none;flex-wrap:wrap;gap:12px;margin-bottom:20px"></div>
       <div class="grupo-grid" id="grupo-grid"></div>
     </div><!-- /page-body -->
   </div><!-- /main-content -->
@@ -275,6 +276,31 @@ async function cargarGrupos() {
 }
 
 function renderGrupos(counts) {
+  // ── Stats cards ──────────────────────────────────────────
+  const statsEl = $('grupos-stats');
+  if (statsEl && _grupos.length) {
+    const activos   = _grupos.filter(g => !g.cerrado);
+    const cerrados  = _grupos.filter(g => g.cerrado);
+    const totalAlum = activos.reduce((s, g) => s + (counts[g.id]?.n || 0), 0);
+    const cuatAlum  = activos.filter(g => (g.modalidad||'').toLowerCase().includes('cuatri') && !(g.nombre||'').toLowerCase().includes('sab'))
+                             .reduce((s, g) => s + (counts[g.id]?.n || 0), 0);
+    const semAlum   = activos.filter(g => (g.modalidad||'').toLowerCase().includes('sem'))
+                             .reduce((s, g) => s + (counts[g.id]?.n || 0), 0);
+    const sabAlum   = activos.filter(g => (g.nombre||'').toLowerCase().includes('sab') || g.sabatino === true)
+                             .reduce((s, g) => s + (counts[g.id]?.n || 0), 0);
+    const sc = (icon, color, val, lbl) =>
+      `<div class="stat-card"><div class="stat-icon" style="background:${color}20;color:${color}"><i class="fas fa-${icon}"></i></div>` +
+      `<div><div class="stat-val">${val}</div><div class="stat-lbl">${lbl}</div></div></div>`;
+    statsEl.style.display = 'flex';
+    statsEl.innerHTML =
+      sc('users',           '#1e3a5f', totalAlum,       'Alumnos activos') +
+      sc('graduation-cap',  '#d97706', activos.length,  'Grupos activos') +
+      sc('calendar-days',   '#0369a1', cuatAlum,        'Cuatrimestral') +
+      sc('book-open',       '#15803d', semAlum,         'Semestral') +
+      sc('moon',            '#7c3aed', sabAlum,         'Sabatino') +
+      (cerrados.length ? sc('lock', '#6b7280', cerrados.length, 'Grupos cerrados') : '');
+  }
+  // ─────────────────────────────────────────────────────────
   const cont = $('grupo-grid');
   if (!_grupos.length) {
     cont.innerHTML = `<div class="empty-state" style="grid-column:1/-1">
