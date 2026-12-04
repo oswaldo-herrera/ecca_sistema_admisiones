@@ -543,15 +543,14 @@ async function generarBoletas() {
     ]);
     const cals = calsRaw || [];
 
-    // Calificaciones de Deportes (guardadas con grupo_id=null, por eso requieren consulta separada)
-    const _depMatBol = _materias.find(m => (m.nombre || '').toLowerCase() === 'deportes');
-    const _depMatIdBol = _depMatBol ? _depMatBol.id : null;
+    // Calificaciones de Deportes (guardadas con grupo_id=null, buscamos en TODOS los materia_ids de DEPORTES)
+    const _depMatIds = _materias.filter(m => (m.nombre || '').toLowerCase() === 'deportes').map(m => m.id);
     let depCalMap = {};  // folio → calificacion (simple) o folio → {periodo: cal} (general)
-    if (_depMatIdBol && alumnos.length) {
+    if (_depMatIds.length && alumnos.length) {
       const folios = alumnos.map(a => a.folio);
       const depQ = esGeneral
-        ? _sb.from('calificaciones').select('folio, calificacion, periodo').in('folio', folios).eq('materia_id', _depMatIdBol)
-        : _sb.from('calificaciones').select('folio, calificacion').in('folio', folios).eq('materia_id', _depMatIdBol).eq('periodo', periodo);
+        ? _sb.from('calificaciones').select('folio, calificacion, periodo').in('folio', folios).in('materia_id', _depMatIds).is('grupo_id', null)
+        : _sb.from('calificaciones').select('folio, calificacion').in('folio', folios).in('materia_id', _depMatIds).is('grupo_id', null).eq('periodo', periodo);
       const { data: depRaw } = await depQ;
       if (esGeneral) {
         (depRaw || []).forEach(c => {
