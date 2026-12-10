@@ -530,18 +530,29 @@ async function generarBoletas() {
     const esGeneral = periodo === 'General';
     const PERIODOS_GENERAL = PERIODOS_MOD_BOL[_bolModalidad] || PERIODOS_MOD_BOL.cuatrimestral;
 
-    // Cargar alumnos, calificaciones y materias del grupo en paralelo
-    const calQuery = esGeneral
-      ? _sb.from('calificaciones').select('folio, materia_id, calificacion, periodo').eq('grupo_id', grupoId)
-      : _sb.from('calificaciones').select('folio, materia_id, calificacion').eq('grupo_id', grupoId).eq('periodo', periodo);
-
-    const [alumnos, { data: calsRaw }, materiasGrupo] = await Promise.all([
+    // Cargar alumnos y materias del grupo en paralelo
+    const [alumnos, materiasGrupo] = await Promise.all([
       getAlumnosByGrupo(grupoId).then(arr =>
         arr.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es', { sensitivity: 'base' }))),
-      calQuery,
       getGrupoMaterias(grupoId)
     ]);
-    const cals = calsRaw || [];
+
+    // Para General: una query por periodo (evita el límite de 1000 filas de Supabase)
+    // Para periodo único: una sola query
+    let cals = [];
+    if (esGeneral) {
+      const resultados = await Promise.all(
+        PERIODOS_GENERAL.map(p =>
+          _sb.from('calificaciones').select('folio, materia_id, calificacion, periodo')
+            .eq('grupo_id', grupoId).eq('periodo', p)
+        )
+      );
+      cals = resultados.flatMap(({ data }) => data || []);
+    } else {
+      const { data: calsRaw } = await _sb.from('calificaciones')
+        .select('folio, materia_id, calificacion').eq('grupo_id', grupoId).eq('periodo', periodo);
+      cals = calsRaw || [];
+    }
 
     // Calificaciones de Deportes (guardadas con grupo_id=null, buscamos en TODOS los materia_ids de DEPORTES)
     const _depMatIds = _materias.filter(m => (m.nombre || '').toLowerCase() === 'deportes').map(m => m.id);
