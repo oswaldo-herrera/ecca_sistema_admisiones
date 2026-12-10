@@ -688,15 +688,24 @@ async function generarBoletas() {
         const mCals = NORM(m.nombre) === 'deportes'
           ? (depCalMap[a.folio] && typeof depCalMap[a.folio] === 'object' ? depCalMap[a.folio] : {})
           : (ac[m.id] || {});
-        let sumaM = 0, cntM = 0;
         const cols = PERIODOS_GENERAL.map(p => {
           const v = mCals[p];
           const val = (v !== null && v !== undefined) ? parseFloat(v) : null;
-          if (val !== null) { sumaM += val; cntM++; }
           const color = val !== null && val < 6 ? 'color:#b91c1c;' : '';
           return `<td style="text-align:center;font-weight:600;${color}">${val !== null ? val.toFixed(1) : '—'}</td>`;
         }).join('');
-        const promM = cntM ? (sumaM / cntM) : null;
+        // Fórmula: (1er+2do+3er)/3 → (promParciales+Final)/2
+        const parcialesNames = PERIODOS_GENERAL.filter(p => p !== 'Final' && p !== 'Extraordinario');
+        const parcialesVals = parcialesNames.map(p => { const v = mCals[p]; return (v !== null && v !== undefined) ? parseFloat(v) : null; });
+        const anyParcial = parcialesVals.some(v => v !== null);
+        let promM = null;
+        if (anyParcial) {
+          const sumP = parcialesVals.reduce((s, v) => s + (v ?? 0), 0);
+          const promP = sumP / parcialesNames.length;
+          const fv = mCals['Final'];
+          const finalNum = (fv !== null && fv !== undefined) ? parseFloat(fv) : null;
+          promM = finalNum !== null ? (promP + finalNum) / 2 : promP;
+        }
         if (promM !== null) { sumaProm += promM; cntProm++; }
         const promColor = promM === null ? 'color:#aaa' : promM >= 6 ? 'color:#15803d' : 'color:#b91c1c';
         return `<tr>
