@@ -147,17 +147,33 @@
 /* ── PRINT ── */
 @media print {
   .sidebar, .topbar, .page-header, .bol-filters, .bol-stats, .bol-actions, .bol-search-bar,
-  .sidebar-overlay, .boleta-toolbar { display:none !important; }
-  .main-content { padding:0 !important; margin:0 !important; }
-  .layout { display:block !important; }
-  #boletas-wrap { gap:0; display:block !important; }
-  /* El contenedor debe ser bloque en print para que Chrome lo imprima */
-  .boleta-container { display:block !important; width:100% !important; max-width:100% !important; margin:0 !important;
-    break-after:page; page-break-after:always; }
+  .sidebar-overlay, .boleta-toolbar, .bol-empty-screen { display:none !important; }
+
+  html, body {
+    height:auto !important; overflow:visible !important;
+    background:#fff !important; color:#000 !important;
+  }
+  .layout, .main-content {
+    display:block !important; padding:0 !important; margin:0 !important;
+    width:100% !important; height:auto !important; overflow:visible !important;
+    background:transparent !important;
+  }
+  #boletas-wrap {
+    display:block !important; gap:0 !important;
+    padding:0 !important; margin:0 !important; overflow:visible !important;
+  }
+  .boleta-container {
+    display:block !important; width:100% !important; max-width:100% !important;
+    margin:0 !important; padding:0 !important; overflow:visible !important;
+    break-after:page; page-break-after:always;
+  }
   .boleta-container:last-child { break-after:avoid; page-break-after:avoid; }
-  .boleta { display:block !important; box-shadow:none !important; border-radius:0 !important;
-    width:100% !important; max-width:100% !important; border:1.5px solid #1e2a4a; margin:0 !important; break-inside:avoid; }
-  .bol-empty-screen { display:none !important; }
+  .boleta {
+    display:block !important; width:100% !important; max-width:100% !important;
+    box-shadow:none !important; border-radius:0 !important;
+    border:1.5px solid #1e2a4a !important; margin:0 !important;
+    overflow:visible !important; height:auto !important;
+  }
 }
 </style>
 </head>
