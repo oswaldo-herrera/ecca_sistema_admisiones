@@ -149,6 +149,12 @@
   .sidebar, .topbar, .page-header, .bol-filters, .bol-stats, .bol-actions, .bol-search-bar,
   .sidebar-overlay, .boleta-toolbar, .bol-empty-screen { display:none !important; }
 
+  /* styles.css aplica * { visibility:hidden } para los recibos — hay que revertirlo para boletas */
+  html, body, .layout, .main-content, #boletas-wrap,
+  #boletas-wrap *, .boleta-container, .boleta-container * {
+    visibility: visible !important;
+  }
+
   html, body {
     height:auto !important; overflow:visible !important;
     background:#fff !important; color:#000 !important;
