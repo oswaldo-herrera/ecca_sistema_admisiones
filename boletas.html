@@ -633,15 +633,19 @@ async function generarBoletas() {
 
     // ---- Boleta por período único ----
     function buildBoletaSimple(a) {
+      // Indexar por nombre normalizado para manejar materias duplicadas con distinto materia_id
+      const matIdNombre = {};
+      _materias.forEach(m => { matIdNombre[m.id] = NORM(m.nombre); });
       const calMap = {};
       cals.forEach(c => {
         if (!calMap[c.folio]) calMap[c.folio] = {};
-        calMap[c.folio][c.materia_id] = c.calificacion;
+        const nom = matIdNombre[c.materia_id] || String(c.materia_id);
+        if (calMap[c.folio][nom] === undefined) calMap[c.folio][nom] = c.calificacion;
       });
       const ac = calMap[a.folio] || {};
       let suma = 0, cnt = 0;
       materiasActivas.forEach(m => {
-        const v = ac[m.id];
+        const v = ac[NORM(m.nombre)];
         if (v !== null && v !== undefined) { suma += parseFloat(v); cnt++; }
       });
       const prom = cnt ? (suma / cnt).toFixed(1) : null;
@@ -651,7 +655,7 @@ async function generarBoletas() {
       if (aprobado === false) totalRep++;
 
       const filas = materiasActivas.map((m, idx) => {
-        const v = NORM(m.nombre) === 'deportes' ? depCalMap[a.folio] : ac[m.id];
+        const v = NORM(m.nombre) === 'deportes' ? depCalMap[a.folio] : ac[NORM(m.nombre)];
         const val = (v !== null && v !== undefined) ? parseFloat(v) : null;
         const est = val === null
           ? `<span class="badge-sc">Sin calificar</span>`
@@ -701,12 +705,16 @@ async function generarBoletas() {
 
     // ---- Boleta General (todos los parciales) ----
     function buildBoletaGeneral(a) {
-      // calMap[folio][materia_id][periodo] = calificacion
+      // calMap[folio][nombre_normalizado][periodo] = calificacion
+      // Indexar por nombre para manejar materias duplicadas con distinto materia_id
+      const matIdNombre = {};
+      _materias.forEach(m => { matIdNombre[m.id] = NORM(m.nombre); });
       const calMap = {};
       cals.forEach(c => {
         if (!calMap[c.folio]) calMap[c.folio] = {};
-        if (!calMap[c.folio][c.materia_id]) calMap[c.folio][c.materia_id] = {};
-        calMap[c.folio][c.materia_id][c.periodo] = c.calificacion;
+        const nom = matIdNombre[c.materia_id] || String(c.materia_id);
+        if (!calMap[c.folio][nom]) calMap[c.folio][nom] = {};
+        if (!calMap[c.folio][nom][c.periodo]) calMap[c.folio][nom][c.periodo] = c.calificacion;
       });
       const ac = calMap[a.folio] || {};
 
@@ -714,7 +722,7 @@ async function generarBoletas() {
       const filas = materiasActivas.map((m, idx) => {
         const mCals = NORM(m.nombre) === 'deportes'
           ? (depCalMap[a.folio] && typeof depCalMap[a.folio] === 'object' ? depCalMap[a.folio] : {})
-          : (ac[m.id] || {});
+          : (ac[NORM(m.nombre)] || {});
         const cols = PERIODOS_GENERAL.map(p => {
           const v = mCals[p];
           const val = (v !== null && v !== undefined) ? parseFloat(v) : null;

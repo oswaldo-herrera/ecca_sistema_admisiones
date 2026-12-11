@@ -697,6 +697,16 @@ function _filtrarMateriasPorGrupo() {
     }
   }
 
+  // Deduplicar por nombre para evitar materias repetidas con distinto materia_id
+  const _normFn = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+  const _seenNombres = new Set();
+  filtradas = filtradas.filter(m => {
+    const n = _normFn(m.nombre);
+    if (_seenNombres.has(n)) return false;
+    _seenNombres.add(n);
+    return true;
+  });
+
   const prevVal = sel.value;
   sel.innerHTML = '<option value="">— Seleccione materia —</option>' +
     filtradas.map(m => `<option value="${m.id}">${esc(m.nombre)}</option>`).join('');
