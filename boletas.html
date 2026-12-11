@@ -602,6 +602,9 @@ async function generarBoletas() {
     }
     // Ordenar según plan de estudios
     materiasActivas = ordenarMaterias(materiasActivas, grupo);
+    // Ocultar Deportes en cuatrimestral/sabatino
+    const _esCuatri = (grupo.modalidad || '').toLowerCase().includes('cuatri') || (grupo.modalidad || '').toLowerCase().includes('sab');
+    if (_esCuatri) materiasActivas = materiasActivas.filter(m => NORM(m.nombre) !== 'deportes');
 
     let totalProms = 0, promCnt = 0, totalAp = 0, totalRep = 0;
 
@@ -638,6 +641,7 @@ async function generarBoletas() {
           <td>${est}</td>
         </tr>`;
       }).join('') + (() => {
+        if (_esCuatri) return '';
         const dv = depCalMap[a.folio];
         if (dv === undefined || dv === null) return '';
         // No duplicar si Deportes ya aparece en materiasActivas
@@ -715,6 +719,7 @@ async function generarBoletas() {
           <td style="text-align:center;font-weight:700;${promColor}">${promM !== null ? promM.toFixed(1) : '—'}</td>
         </tr>`;
       }).join('') + (() => {
+        if (_esCuatri) return '';
         const depPeriodos = depCalMap[a.folio];
         if (!depPeriodos || typeof depPeriodos !== 'object') return '';
         // No duplicar si Deportes ya aparece en materiasActivas
