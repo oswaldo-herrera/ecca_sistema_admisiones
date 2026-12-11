@@ -152,10 +152,11 @@
   .layout { display:block !important; }
   #boletas-wrap { gap:0; display:block !important; }
   /* El contenedor debe ser bloque en print para que Chrome lo imprima */
-  .boleta-container { display:block !important; width:100% !important; max-width:100% !important; margin:0 !important; }
+  .boleta-container { display:block !important; width:100% !important; max-width:100% !important; margin:0 !important;
+    break-after:page; page-break-after:always; }
+  .boleta-container:last-child { break-after:avoid; page-break-after:avoid; }
   .boleta { display:block !important; box-shadow:none !important; border-radius:0 !important;
-    width:100% !important; max-width:100% !important; page-break-after:always; border:1.5px solid #1e2a4a; margin:0 !important; }
-  .boleta:last-child { page-break-after:avoid; }
+    width:100% !important; max-width:100% !important; border:1.5px solid #1e2a4a; margin:0 !important; break-inside:avoid; }
   .bol-empty-screen { display:none !important; }
 }
 </style>
