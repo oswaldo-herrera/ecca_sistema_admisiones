@@ -251,6 +251,20 @@
       </div>
     </div>
 
+    <!-- Tabs principales -->
+    <div style="display:flex;gap:6px;margin-bottom:18px;border-bottom:2px solid var(--border);padding-bottom:0">
+      <button id="btab-boletas" onclick="switchBolTab('boletas')"
+        style="padding:8px 18px;border:none;background:none;font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid var(--navy);color:var(--navy);margin-bottom:-2px">
+        <i class="fas fa-file-lines"></i> Boletas
+      </button>
+      <button id="btab-extrao" onclick="switchBolTab('extrao')"
+        style="padding:8px 18px;border:none;background:none;font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;color:var(--text-muted);margin-bottom:-2px">
+        <i class="fas fa-triangle-exclamation"></i> Control Extraordinarios
+      </button>
+    </div>
+
+    <!-- ===== PANEL BOLETAS ===== -->
+    <div id="panel-boletas">
     <!-- Modalidad -->
     <div style="display:flex;align-items:center;gap:8px;padding:0 0 14px">
       <span style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-right:4px"><i class="fas fa-graduation-cap" style="color:var(--gold)"></i> Modalidad:</span>
@@ -307,6 +321,57 @@
         <p style="font-size:14px">Seleccione un grupo y período, luego presione "Generar Boletas".</p>
       </div>
     </div>
+    </div><!-- /panel-boletas -->
+
+    <!-- ===== PANEL EXTRAORDINARIOS ===== -->
+    <div id="panel-extrao" style="display:none">
+
+      <!-- Filtros -->
+      <div class="bol-filters" style="margin-bottom:18px">
+        <div class="field">
+          <label><i class="fas fa-graduation-cap" style="color:var(--gold)"></i> Modalidad</label>
+          <div style="display:flex;gap:6px;align-items:center;padding-top:4px">
+            <button class="cal-mod-btn on" id="ex-mod-cuat" onclick="setExModality('cuatrimestral')">Cuatrimestral</button>
+            <button class="cal-mod-btn" id="ex-mod-sem" onclick="setExModality('semestral')">Semestral</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Grupo</label>
+          <select id="ex-grupo" onchange="cargarExtraordinarios()">
+            <option value="">— Seleccione grupo —</option>
+          </select>
+        </div>
+        <div class="field" style="justify-content:flex-end">
+          <button class="btn btn-primary btn-sm" onclick="cargarExtraordinarios()">
+            <i class="fas fa-rotate"></i> Actualizar
+          </button>
+        </div>
+      </div>
+
+      <!-- Vista toggle -->
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <button id="ex-view-mat" onclick="setExView('materia')"
+          style="padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--navy);background:var(--navy);color:#fff;cursor:pointer">
+          <i class="fas fa-book"></i> Por Materia
+        </button>
+        <button id="ex-view-alu" onclick="setExView('alumno')"
+          style="padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer">
+          <i class="fas fa-user"></i> Por Alumno
+        </button>
+      </div>
+
+      <!-- Stats -->
+      <div id="ex-stats" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px"></div>
+
+      <!-- Contenido -->
+      <div id="ex-wrap">
+        <div style="text-align:center;padding:60px 20px;color:var(--text-muted)">
+          <i class="fas fa-triangle-exclamation" style="font-size:48px;display:block;margin-bottom:14px;opacity:.2"></i>
+          <p style="font-size:14px">Seleccione un grupo para ver el control de extraordinarios.</p>
+        </div>
+      </div>
+
+    </div><!-- /panel-extrao -->
 
   </div><!-- /main-content -->
 </div><!-- /layout -->
@@ -866,6 +931,331 @@ function boletaFirmas() {
       <div class="bol-firma-item"><div class="bol-firma-line"></div><div class="bol-firma-label">Firma del Tutor</div></div>
       <div class="bol-firma-item"><div class="bol-firma-line"></div><div class="bol-firma-label">Director(a)</div></div>
     </div>`;
+}
+
+/* ══════════════════════════════════════════════════
+   TAB SWITCHER
+══════════════════════════════════════════════════ */
+function switchBolTab(tab) {
+  document.getElementById('panel-boletas').style.display = tab === 'boletas' ? 'block' : 'none';
+  document.getElementById('panel-extrao').style.display  = tab === 'extrao'  ? 'block' : 'none';
+  const active   = 'border-bottom:2px solid var(--navy);color:var(--navy);margin-bottom:-2px';
+  const inactive = 'border-bottom:2px solid transparent;color:var(--text-muted);margin-bottom:-2px';
+  document.getElementById('btab-boletas').style.cssText += ';' + (tab === 'boletas' ? active : inactive);
+  document.getElementById('btab-extrao').style.cssText  += ';' + (tab === 'extrao'  ? active : inactive);
+  if (tab === 'extrao' && !_exGruposLoaded) iniciarExtraordinarios();
+}
+
+/* ══════════════════════════════════════════════════
+   CONTROL DE EXTRAORDINARIOS
+══════════════════════════════════════════════════ */
+let _exGruposLoaded = false;
+let _exModalidad = localStorage.getItem('ecca_modalidad') || 'cuatrimestral';
+let _exView = 'materia'; // 'materia' | 'alumno'
+let _exData = null;
+
+function setExModality(mod) {
+  _exModalidad = mod;
+  document.getElementById('ex-mod-cuat').classList.toggle('on', mod === 'cuatrimestral');
+  document.getElementById('ex-mod-sem').classList.toggle('on', mod === 'semestral');
+  // Repoblar grupos
+  const sel = document.getElementById('ex-grupo');
+  sel.innerHTML = '<option value="">— Seleccione grupo —</option>';
+  _grupos.filter(g => {
+    const m = (g.modalidad || '').toLowerCase();
+    return mod === 'cuatrimestral' ? (m.includes('cuatri') || m.includes('sab')) : m.includes('sem');
+  }).forEach(g => {
+    const o = document.createElement('option');
+    o.value = g.id; o.textContent = g.nombre; sel.appendChild(o);
+  });
+  document.getElementById('ex-wrap').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fas fa-triangle-exclamation" style="font-size:48px;display:block;margin-bottom:14px;opacity:.2"></i><p>Seleccione un grupo.</p></div>';
+  document.getElementById('ex-stats').innerHTML = '';
+}
+
+function setExView(v) {
+  _exView = v;
+  document.getElementById('ex-view-mat').style.cssText = v === 'materia'
+    ? 'padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--navy);background:var(--navy);color:#fff;cursor:pointer'
+    : 'padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer';
+  document.getElementById('ex-view-alu').style.cssText = v === 'alumno'
+    ? 'padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--navy);background:var(--navy);color:#fff;cursor:pointer'
+    : 'padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer';
+  if (_exData) renderEx(_exData);
+}
+
+async function iniciarExtraordinarios() {
+  _exGruposLoaded = true;
+  if (!_grupos.length) _grupos = await getGrupos();
+  setExModality(_exModalidad);
+}
+
+async function cargarExtraordinarios() {
+  const grupoId = parseInt(document.getElementById('ex-grupo').value);
+  if (!grupoId) { alert('Selecciona un grupo.'); return; }
+  const wrap = document.getElementById('ex-wrap');
+  const stats = document.getElementById('ex-stats');
+  wrap.innerHTML = '<div style="padding:30px;text-align:center"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>';
+  stats.innerHTML = '';
+
+  try {
+    const grupo = _grupos.find(g => g.id === grupoId) || {};
+    const isCuatri = (grupo.modalidad || '').toLowerCase().includes('cuatri') || (grupo.modalidad || '').toLowerCase().includes('sab');
+    const parcialesNames = isCuatri ? ['1er Parcial','2do Parcial'] : ['1er Parcial','2do Parcial','3er Parcial'];
+    const todosPeriodos = [...parcialesNames, 'Final', 'Extraordinario'];
+
+    // Cargar alumnos y calificaciones en paralelo
+    const [{ data: alumnos }, ...calResults] = await Promise.all([
+      _sb.from('inscripciones').select('folio, nombre').eq('grupo_id', grupoId).order('nombre'),
+      ...todosPeriodos.map(p =>
+        _sb.from('calificaciones').select('folio, materia_id, calificacion, periodo')
+          .eq('grupo_id', grupoId).eq('periodo', p)
+      )
+    ]);
+    const cals = calResults.flatMap(r => r.data || []);
+
+    // Cargar materias del grupo
+    const { data: matGrupoRaw } = await _sb.from('grupo_materias')
+      .select('materia_id').eq('grupo_id', grupoId);
+    let matIdsGrupo = (matGrupoRaw || []).map(x => x.materia_id);
+    // Si no hay asignación, inferir de las califs
+    if (!matIdsGrupo.length) matIdsGrupo = [...new Set(cals.map(c => c.materia_id))];
+
+    // Mapa materia_id → nombre (por nombre normalizado para deduplicar)
+    const matNomMap = {};
+    _materias.forEach(m => { matNomMap[m.id] = m.nombre; });
+    // Deduplicar materias por nombre
+    const matMap = {}; // nombre_norm → {id, nombre}
+    matIdsGrupo.forEach(mid => {
+      const nom = matNomMap[mid];
+      if (!nom) return;
+      const n = NORM(nom);
+      if (!matMap[n]) matMap[n] = { id: mid, nombre: nom };
+    });
+    const materias = Object.values(matMap).filter(m => NORM(m.nombre) !== 'deportes');
+
+    // Indexar califs por nombre_materia → folio → periodo
+    const calIdx = {}; // norm_nombre → folio → periodo → cal
+    cals.forEach(c => {
+      const nom = NORM(matNomMap[c.materia_id] || '');
+      if (!nom) return;
+      if (!calIdx[nom]) calIdx[nom] = {};
+      if (!calIdx[nom][c.folio]) calIdx[nom][c.folio] = {};
+      if (!calIdx[nom][c.folio][c.periodo]) calIdx[nom][c.folio][c.periodo] = c.calificacion;
+    });
+
+    // Calcular promedio por alumno×materia y estado extrao
+    // promedio = (promParciales + Final) / 2
+    const alumnosArr = alumnos || [];
+    const result = {
+      grupo, materias, alumnosArr, calIdx, parcialesNames,
+      byMateria: {}, byAlumno: {}
+    };
+
+    alumnosArr.forEach(a => {
+      result.byAlumno[a.folio] = { alumno: a, items: [] };
+    });
+
+    materias.forEach(m => {
+      const nomN = NORM(m.nombre);
+      result.byMateria[nomN] = { materia: m, alumnos: [] };
+      alumnosArr.forEach(a => {
+        const mc = calIdx[nomN]?.[a.folio] || {};
+        const pVals = parcialesNames.map(p => mc[p] != null ? parseFloat(mc[p]) : null);
+        const anyP = pVals.some(v => v !== null);
+        const finalV = mc['Final'] != null ? parseFloat(mc['Final']) : null;
+        const extraoV = mc['Extraordinario'] != null ? parseFloat(mc['Extraordinario']) : null;
+
+        let prom = null;
+        if (anyP) {
+          const sumP = pVals.reduce((s,v) => s + (v ?? 0), 0);
+          const promP = sumP / parcialesNames.length;
+          prom = finalV !== null ? (promP + finalV) / 2 : promP;
+        }
+
+        const enExtrao = prom !== null && prom < 6;
+        if (!enExtrao) return; // solo reprobados
+
+        const item = {
+          folio: a.folio, nombre: a.nombre,
+          promRegular: prom !== null ? prom.toFixed(1) : '—',
+          extraoV, extraoCap: extraoV !== null,
+          aprobadoExtrao: extraoV !== null && extraoV >= 6,
+          materia: m
+        };
+        result.byMateria[nomN].alumnos.push(item);
+        result.byAlumno[a.folio].items.push(item);
+      });
+    });
+
+    _exData = result;
+    renderExStats(result);
+    renderEx(result);
+
+  } catch(e) {
+    wrap.innerHTML = `<div style="padding:30px;text-align:center;color:#b91c1c">Error: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderExStats(d) {
+  const stats = document.getElementById('ex-stats');
+  const alumnosConExtrao = Object.values(d.byAlumno).filter(a => a.items.length > 0).length;
+  const totalItems = Object.values(d.byMateria).reduce((s,m) => s + m.alumnos.length, 0);
+  const capturados = Object.values(d.byMateria).reduce((s,m) => s + m.alumnos.filter(a => a.extraoCap).length, 0);
+  const aprobados  = Object.values(d.byMateria).reduce((s,m) => s + m.alumnos.filter(a => a.aprobadoExtrao).length, 0);
+  const pendientes = totalItems - capturados;
+
+  const SC = (icon, color, val, lbl) =>
+    `<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px 18px;display:flex;align-items:center;gap:14px;min-width:160px">
+      <div style="width:38px;height:38px;border-radius:50%;background:${color}22;display:flex;align-items:center;justify-content:center;color:${color};font-size:16px"><i class="fas ${icon}"></i></div>
+      <div><div style="font-size:22px;font-weight:800;color:var(--text)">${val}</div><div style="font-size:11px;color:var(--text-muted)">${lbl}</div></div>
+    </div>`;
+
+  stats.innerHTML =
+    SC('fa-users',               '#1e2a4a', d.alumnosArr.length,  'Total alumnos') +
+    SC('fa-triangle-exclamation','#b91c1c', alumnosConExtrao,      'En extraordinario') +
+    SC('fa-pen-to-square',       '#c9a227', capturados,            'Extrao capturado') +
+    SC('fa-clock',               '#9ca3af', pendientes,            'Sin capturar') +
+    SC('fa-check-circle',        '#15803d', aprobados,             'Aprobados en extrao');
+  stats.style.display = 'flex';
+}
+
+function renderEx(d) {
+  const wrap = document.getElementById('ex-wrap');
+  if (_exView === 'materia') {
+    renderExPorMateria(d, wrap);
+  } else {
+    renderExPorAlumno(d, wrap);
+  }
+}
+
+function renderExPorMateria(d, wrap) {
+  const TH = 'padding:8px 12px;font-size:11px;font-weight:700;letter-spacing:.4px;text-align:left';
+  const TD = 'padding:8px 12px;border-bottom:1px solid var(--border);font-size:12px';
+  const TDC = TD + ';text-align:center';
+
+  let html = '';
+  let totalMaterias = 0;
+
+  d.materias.forEach(m => {
+    const nomN = NORM(m.nombre);
+    const alus = d.byMateria[nomN]?.alumnos || [];
+    if (!alus.length) return;
+    totalMaterias++;
+
+    const capturados = alus.filter(a => a.extraoCap).length;
+    const aprobados  = alus.filter(a => a.aprobadoExtrao).length;
+    const reprobados = alus.filter(a => a.extraoCap && !a.aprobadoExtrao).length;
+    const pendientes = alus.filter(a => !a.extraoCap).length;
+
+    const rows = alus.map(a => {
+      const extBadge = a.extraoCap
+        ? (a.aprobadoExtrao
+            ? `<span style="background:#dcfce7;color:#15803d;padding:2px 10px;border-radius:10px;font-size:10px;font-weight:700">APROBADO ${a.extraoV.toFixed(1)}</span>`
+            : `<span style="background:#fee2e2;color:#b91c1c;padding:2px 10px;border-radius:10px;font-size:10px;font-weight:700">REPROBADO ${a.extraoV.toFixed(1)}</span>`)
+        : `<span style="background:#fef3c7;color:#92400e;padding:2px 10px;border-radius:10px;font-size:10px;font-weight:700">PENDIENTE</span>`;
+      return `<tr>
+        <td style="${TD};color:var(--text-muted)">${esc(a.folio)}</td>
+        <td style="${TD};font-weight:600">${esc(a.nombre)}</td>
+        <td style="${TDC};font-weight:700;color:${parseFloat(a.promRegular)<6?'#b91c1c':'#1a1a1a'}">${a.promRegular}</td>
+        <td style="${TDC}">${extBadge}</td>
+      </tr>`;
+    }).join('');
+
+    const tagCap = capturados === alus.length
+      ? `<span style="background:#dcfce7;color:#15803d;padding:2px 10px;border-radius:10px;font-size:10px;font-weight:700">Completo</span>`
+      : `<span style="background:#fef3c7;color:#92400e;padding:2px 10px;border-radius:10px;font-size:10px;font-weight:700">${pendientes} pendiente${pendientes!==1?'s':''}</span>`;
+
+    html += `
+      <div style="margin-bottom:20px;border:1px solid var(--border);border-radius:var(--r-sm);overflow:hidden">
+        <div style="background:var(--navy);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <span style="font-size:13px;font-weight:700"><i class="fas fa-book" style="margin-right:8px;opacity:.7"></i>${esc(m.nombre)}</span>
+          <div style="display:flex;gap:8px;align-items:center;font-size:11px">
+            <span>${alus.length} reprobado${alus.length!==1?'s':''}</span>
+            <span style="opacity:.5">|</span>
+            <span style="color:#86efac">${aprobados} aprobaron extrao</span>
+            <span style="opacity:.5">|</span>
+            <span style="color:#fca5a5">${reprobados} reprobaron extrao</span>
+            <span style="opacity:.5">|</span>
+            ${tagCap}
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr style="background:#f9f9fc">
+              <th style="${TH}">FOLIO</th>
+              <th style="${TH}">ALUMNO</th>
+              <th style="${TH};text-align:center">PROM. REGULAR</th>
+              <th style="${TH};text-align:center">EXTRAORDINARIO</th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`;
+  });
+
+  if (!totalMaterias) {
+    wrap.innerHTML = '<div style="text-align:center;padding:50px;color:var(--text-muted)"><i class="fas fa-check-circle" style="font-size:40px;display:block;margin-bottom:12px;color:#15803d"></i><p style="font-size:14px">¡Ningún alumno tiene materias reprobadas en este grupo!</p></div>';
+    return;
+  }
+  wrap.innerHTML = html;
+}
+
+function renderExPorAlumno(d, wrap) {
+  const alumnosConExtrao = Object.values(d.byAlumno).filter(a => a.items.length > 0);
+  if (!alumnosConExtrao.length) {
+    wrap.innerHTML = '<div style="text-align:center;padding:50px;color:var(--text-muted)"><i class="fas fa-check-circle" style="font-size:40px;display:block;margin-bottom:12px;color:#15803d"></i><p>¡Ningún alumno en extraordinario!</p></div>';
+    return;
+  }
+
+  const TD  = 'padding:7px 12px;border-bottom:1px solid var(--border);font-size:12px';
+  const TDC = TD + ';text-align:center';
+  const TH  = 'padding:8px 12px;font-size:11px;font-weight:700;letter-spacing:.4px;text-align:left';
+
+  let html = '';
+  alumnosConExtrao.sort((a,b) => (a.alumno.nombre||'').localeCompare(b.alumno.nombre||'','es')).forEach((entry, idx) => {
+    const { alumno, items } = entry;
+    const capturados = items.filter(i => i.extraoCap).length;
+    const aprobados  = items.filter(i => i.aprobadoExtrao).length;
+    const statusColor = aprobados === items.length ? '#15803d' : capturados < items.length ? '#92400e' : '#b91c1c';
+    const statusTxt   = aprobados === items.length ? 'Todo aprobado' : capturados < items.length ? `${items.length - capturados} pendiente${items.length-capturados!==1?'s':''}` : 'Reprobado extrao';
+
+    const rows = items.map(it => {
+      const extBadge = it.extraoCap
+        ? (it.aprobadoExtrao
+            ? `<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700">${it.extraoV.toFixed(1)} ✓</span>`
+            : `<span style="background:#fee2e2;color:#b91c1c;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700">${it.extraoV.toFixed(1)} ✗</span>`)
+        : `<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700">—</span>`;
+      return `<tr>
+        <td style="${TD}">${esc(it.materia.nombre)}</td>
+        <td style="${TDC};font-weight:700;color:#b91c1c">${it.promRegular}</td>
+        <td style="${TDC}">${extBadge}</td>
+      </tr>`;
+    }).join('');
+
+    html += `
+      <div style="margin-bottom:14px;border:1px solid var(--border);border-radius:var(--r-sm);overflow:hidden">
+        <div style="background:var(--bg-card);padding:10px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border)">
+          <div>
+            <span style="font-size:12px;color:var(--text-muted);margin-right:10px">${idx+1}.</span>
+            <span style="font-size:13px;font-weight:700;color:var(--text)">${esc(alumno.nombre)}</span>
+            <span style="font-size:11px;color:var(--text-muted);margin-left:8px">${esc(alumno.folio)}</span>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <span style="font-size:11px;font-weight:600;color:#1e2a4a">${items.length} materia${items.length!==1?'s':''} en extrao</span>
+            <span style="padding:2px 10px;border-radius:10px;background:${statusColor}22;color:${statusColor};font-size:10px;font-weight:700">${statusTxt}</span>
+          </div>
+        </div>
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr style="background:#f9f9fc">
+            <th style="${TH}">MATERIA</th>
+            <th style="${TH};text-align:center">PROM. REGULAR</th>
+            <th style="${TH};text-align:center">EXTRAO</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  });
+  wrap.innerHTML = html;
 }
 
 </script>
