@@ -83,6 +83,7 @@
         <button class="btn btn-secondary btn-sm" id="tab-grupo" onclick="cambiarTab('grupo')"><i class="fas fa-people-group"></i> Por Grupo</button>
         <button class="btn btn-secondary btn-sm" id="tab-corte" onclick="cambiarTab('corte')"><i class="fas fa-chart-bar"></i> Corte de Pagos</button>
         <button class="btn btn-secondary btn-sm" id="tab-reinscripciones" onclick="cambiarTab('reinscripciones')"><i class="fas fa-rotate"></i> Reinscripciones</button>
+        <button class="btn btn-secondary btn-sm" id="tab-no-reinscripciones" onclick="cambiarTab('no-reinscripciones')"><i class="fas fa-user-xmark"></i> No Reinscritos</button>
         <button class="btn btn-secondary btn-sm" id="tab-corte-diario" onclick="abrirCorteDiario()" style="display:none"><i class="fas fa-calendar-day"></i> Corte Diario</button>
       </div>
 
@@ -390,6 +391,43 @@
         </div>
       </div><!-- /panel-reinscripciones -->
 
+      <!-- ===== TAB: NO REINSCRITOS ===== -->
+      <div id="panel-no-reinscripciones" style="display:none">
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-body">
+            <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+              <div class="field">
+                <label class="field-label"><i class="fas fa-graduation-cap" style="color:var(--gold)"></i> Ciclo escolar</label>
+                <select class="field-select" id="nri-ciclo" onchange="_nriPeriodo='todos';cargarNoReinscripciones()" style="min-width:160px">
+                  <option value="2027">2026 – 2027</option>
+                  <option value="2026">2025 – 2026</option>
+                  <option value="2028">2027 – 2028</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label"><i class="fas fa-people-group" style="color:var(--gold)"></i> Grupo</label>
+                <select class="field-select" id="nri-grupo" onchange="cargarNoReinscripciones()" style="min-width:180px">
+                  <option value="">— Todos —</option>
+                </select>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="cargarNoReinscripciones()"><i class="fas fa-rotate"></i> Actualizar</button>
+            </div>
+            <div id="nri-period-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-body" style="padding:0;border-bottom:1px solid var(--border)">
+            <div id="nri-stats" style="display:flex;flex-wrap:wrap;gap:12px;padding:14px 18px"></div>
+          </div>
+          <div class="card-body" style="padding:0">
+            <div id="nri-wrap" style="padding:40px;text-align:center;color:var(--text-muted)">
+              <i class="fas fa-user-xmark" style="font-size:28px;display:block;margin-bottom:8px;color:var(--border)"></i>
+              Selecciona el ciclo para ver los alumnos sin reinscripción.
+            </div>
+          </div>
+        </div>
+      </div><!-- /panel-no-reinscripciones -->
+
     </div><!-- /page-body -->
   </div><!-- /main-content -->
 </div><!-- /layout -->
@@ -602,7 +640,7 @@ let _editingCargoId = null;
 
 /* ---- Tabs ---- */
 function cambiarTab(t) {
-  ['alumno','grupo','corte','reinscripciones'].forEach(k => {
+  ['alumno','grupo','corte','reinscripciones','no-reinscripciones'].forEach(k => {
     const panel = $('panel-' + k);
     if (panel) panel.style.display = k === t ? 'block' : 'none';
     const btn = $('tab-' + k);
@@ -613,6 +651,7 @@ function cambiarTab(t) {
   if (t === 'grupo') cargarGruposSelect();
   if (t === 'corte') iniciarCorte();
   if (t === 'reinscripciones') iniciarReinscripciones();
+  if (t === 'no-reinscripciones') iniciarNoReinscripciones();
 }
 
 function abrirCorteDiario() {
@@ -2270,6 +2309,210 @@ function exportarReinscripcionesPdf() {
   win.document.close();
   win.focus();
   setTimeout(() => win.print(), 600);
+}
+
+/* ════════════════════════════════════════════
+   NO REINSCRITOS
+════════════════════════════════════════════ */
+let _nriGruposLoaded = false;
+let _nriPeriodo = 'todos';
+
+function _renderNriPeriodTabs() {
+  const wrap = $('nri-period-tabs');
+  if (!wrap) return;
+  const y = parseInt($('nri-ciclo')?.value || '2027');
+  wrap.innerHTML = _RI_PERIODOS.map(p => {
+    const active = _nriPeriodo === p.id;
+    const range  = p.getRange(y);
+    const yr1 = range.desde.slice(0,4), yr2 = range.hasta.slice(0,4);
+    const yrLabel = yr1 === yr2 ? yr1 : `${yr1}/${yr2}`;
+    return `<button onclick="_nriPeriodo='${p.id}';cargarNoReinscripciones()"
+      style="padding:5px 12px;border-radius:16px;font-size:11px;font-weight:600;border:none;cursor:pointer;
+        background:${active?p.color:'var(--bg-card)'};color:${active?'#fff':'var(--text-muted)'};
+        border:1px solid ${active?p.color:'var(--border)'}">
+      <i class="fas ${p.icon}" style="margin-right:4px"></i>${p.label} <span style="opacity:.7">${yrLabel}</span>
+    </button>`;
+  }).join('') +
+  `<button onclick="_nriPeriodo='todos';cargarNoReinscripciones()"
+    style="padding:5px 12px;border-radius:16px;font-size:11px;font-weight:600;border:none;cursor:pointer;
+      background:${_nriPeriodo==='todos'?'#1e2a4a':'var(--bg-card)'};
+      color:${_nriPeriodo==='todos'?'#fff':'var(--text-muted)'};
+      border:1px solid ${_nriPeriodo==='todos'?'#1e2a4a':'var(--border)'}">
+    <i class="fas fa-list" style="margin-right:4px"></i>Todos 2026/2027
+  </button>`;
+}
+
+async function iniciarNoReinscripciones() {
+  if (!_nriGruposLoaded) {
+    _nriGruposLoaded = true;
+    try {
+      if (!_grupos.length) _grupos = await getGrupos();
+      const sel = $('nri-grupo');
+      _grupos.forEach(g => {
+        const o = document.createElement('option');
+        o.value = g.id; o.textContent = g.nombre;
+        sel.appendChild(o);
+      });
+    } catch(e) { console.error('[nri] grupos:', e); }
+  }
+  cargarNoReinscripciones();
+}
+
+async function cargarNoReinscripciones() {
+  const ciclo   = $('nri-ciclo')?.value || '2027';
+  const y       = parseInt(ciclo);
+  const grupoId = $('nri-grupo')?.value || '';
+  const wrap    = $('nri-wrap');
+  const stats   = $('nri-stats');
+  _renderNriPeriodTabs();
+
+  wrap.innerHTML = '<div style="padding:30px;text-align:center"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>';
+  stats.innerHTML = '';
+
+  try {
+    const periodoObj = _RI_PERIODOS.find(p => p.id === _nriPeriodo) || _RI_PERIODOS.at(-1);
+    const { desde, hasta } = periodoObj.getRange(y);
+
+    // 1. Obtener folios que YA pagaron reinscripción en el período
+    const { data: pagosRaw } = await _sb.from('pagos')
+      .select('folio')
+      .eq('concepto', 'Reinscripción')
+      .gte('fecha_pago', desde)
+      .lte('fecha_pago', hasta);
+    const foliosConPago = new Set((pagosRaw || []).map(p => p.folio));
+
+    // 2. Obtener alumnos en grupos académicos activos (excluye sin grupo y deportes)
+    if (!_grupos.length) _grupos = await getGrupos();
+    const gruposAcademicosIds = _grupos.map(g => g.id);
+    let query = _sb.from('inscripciones').select('folio, nombre, grupo_id')
+      .in('grupo_id', gruposAcademicosIds);
+    if (grupoId) query = query.eq('grupo_id', grupoId);
+    const { data: todosAlumnos } = await query;
+    let alumnos = (todosAlumnos || []);
+
+    // 3. Filtrar los que NO han pagado
+    let noReinscritos = alumnos.filter(a => !foliosConPago.has(a.folio));
+
+    // Enriquecer con grupo y modalidad
+    let records = noReinscritos.map(a => {
+      const grupo = _grupos.find(g => g.id === a.grupo_id) || {};
+      return { folio: a.folio, nombre: a.nombre || '(sin nombre)', grupo, modalidad: _nombreModalidad(grupo.modalidad, grupo.nombre) };
+    });
+
+    // Filtrar por modalidades del período si no es "todos"
+    if (_nriPeriodo !== 'todos' && periodoObj.mods) {
+      records = records.filter(r => periodoObj.mods.includes(r.modalidad));
+    }
+
+    if (!records.length) {
+      wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-muted)"><i class="fas fa-check-circle" style="font-size:28px;display:block;margin-bottom:8px;color:#15803d"></i>¡Todos los alumnos están reinscritos para este período!</div>';
+      return;
+    }
+
+    // Agrupar por modalidad
+    const porMod = {};
+    _RI_MODS.forEach(m => { porMod[m] = []; });
+    records.forEach(r => { (porMod[r.modalidad] = porMod[r.modalidad] || []).push(r); });
+
+    // Stats
+    let statsHtml = `
+      <div class="stat-card">
+        <div class="stat-icon si-red"><i class="fas fa-user-xmark"></i></div>
+        <div><div class="stat-val">${records.length}</div><div class="stat-lbl">Sin reinscripción</div></div>
+      </div>`;
+    _RI_MODS.forEach(mod => {
+      if (!porMod[mod]?.length) return;
+      statsHtml += `
+        <div class="stat-card">
+          <div class="stat-icon ${_RI_MOD_ICONS[mod]}"><i class="fas fa-users"></i></div>
+          <div><div class="stat-val">${porMod[mod].length}</div><div class="stat-lbl">${mod}</div></div>
+        </div>`;
+    });
+    stats.innerHTML = statsHtml;
+
+    const TH  = 'padding:9px 12px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.4px';
+    const TD  = 'padding:9px 12px;border-bottom:1px solid var(--border);font-size:12px';
+    const TDB = 'padding:9px 12px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600';
+
+    let sectionsHtml = '';
+    _RI_MODS.forEach(mod => {
+      const recs = porMod[mod];
+      if (!recs?.length) return;
+      const rows = recs.map((r, i) => `<tr>
+        <td style="${TD};color:var(--text-muted);text-align:center">${i+1}</td>
+        <td style="${TD};color:var(--text-muted)">${esc(r.folio)}</td>
+        <td style="${TDB}">${esc(r.nombre)}</td>
+        <td style="${TD}">${esc(r.grupo?.nombre||'—')}</td>
+      </tr>`).join('');
+      sectionsHtml += `
+        <div style="margin-bottom:20px">
+          <div style="background:${_RI_MOD_COLORS[mod]};color:#fff;padding:10px 14px;border-radius:var(--r-sm) var(--r-sm) 0 0;display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:13px;font-weight:700"><i class="fas fa-users" style="margin-right:6px"></i>${esc(mod)} — ${recs.length} alumno${recs.length!==1?'s':''} sin reinscribir</span>
+          </div>
+          <div style="overflow-x:auto;border:1px solid var(--border);border-top:none;border-radius:0 0 var(--r-sm) var(--r-sm)">
+            <table style="width:100%;border-collapse:collapse">
+              <thead><tr style="background:var(--navy);color:#fff">
+                <th style="${TH};width:40px;text-align:center">#</th>
+                <th style="${TH}">FOLIO</th><th style="${TH}">ALUMNO</th><th style="${TH}">GRUPO</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>`;
+    });
+
+    wrap.innerHTML = `
+      <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+        <button class="btn btn-secondary btn-sm" onclick="exportarNoReinscrPdf()">
+          <i class="fas fa-file-pdf"></i> Descargar PDF
+        </button>
+      </div>
+      ${sectionsHtml}`;
+
+    window._nriData = { records, porMod, ciclo, periodoLabel: periodoObj.label };
+
+  } catch(e) {
+    wrap.innerHTML = '<div style="padding:30px;text-align:center;color:#b91c1c">Error: ' + esc(e.message) + '</div>';
+  }
+}
+
+function exportarNoReinscrPdf() {
+  const d = window._nriData;
+  if (!d) { toast('Carga primero los datos.', 'warn'); return; }
+
+  let tables = '';
+  _RI_MODS.forEach(mod => {
+    const recs = d.porMod[mod];
+    if (!recs?.length) return;
+    const rows = recs.map((r,i) => `<tr><td style="text-align:center">${i+1}</td><td>${esc(r.folio)}</td><td>${esc(r.nombre)}</td><td>${esc(r.grupo?.nombre||'—')}</td></tr>`).join('');
+    tables += `
+      <div class="mb">
+        <div class="mh" style="background:${_RI_MOD_COLORS[mod]}">${esc(mod)} · ${recs.length} sin reinscribir</div>
+        <table><thead><tr><th>#</th><th>Folio</th><th>Alumno</th><th>Grupo</th></tr></thead>
+        <tbody>${rows}</tbody></table>
+      </div>`;
+  });
+
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>No Reinscritos ${d.ciclo}</title>
+  <style>*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:11px;color:#1e293b;margin:24px}
+  h2{margin:0 0 4px;font-size:16px}p{margin:0 0 14px;color:#64748b}
+  .mb{margin-bottom:18px}.mh{color:#fff;padding:8px 12px;font-weight:700;font-size:12px;border-radius:4px 4px 0 0}
+  table{width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 4px 4px}
+  th{background:#1e2a4a;color:#fff;padding:7px 10px;text-align:left;font-size:10px}
+  td{padding:6px 10px;border-bottom:1px solid #f1f5f9;font-size:11px}
+  tr:last-child td{border-bottom:none}tr:nth-child(even) td{background:#f8fafc}
+  @media print{body{margin:12px}}</style></head>
+  <body>
+  <h2>Alumnos Sin Reinscripción — ${d.ciclo}</h2>
+  <p>${d.periodoLabel} · Total: ${d.records.length} alumno${d.records.length!==1?'s':''}</p>
+  ${tables}
+  <script>window.onload=function(){setTimeout(function(){window.print()},400);window.onafterprint=function(){window.close()}}<\/script>
+  </bod${''}y></htm${''}l>`;
+
+  const win = window.open('', '_blank');
+  win.document.write(html);
+  win.document.close();
+  win.focus();
 }
 
 /* ---- Init ---- */
