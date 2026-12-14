@@ -349,14 +349,19 @@
       </div>
 
       <!-- Vista toggle -->
-      <div style="display:flex;gap:8px;margin-bottom:14px">
-        <button id="ex-view-mat" onclick="setExView('materia')"
-          style="padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--navy);background:var(--navy);color:#fff;cursor:pointer">
-          <i class="fas fa-book"></i> Por Materia
-        </button>
-        <button id="ex-view-alu" onclick="setExView('alumno')"
-          style="padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer">
-          <i class="fas fa-user"></i> Por Alumno
+      <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <div style="display:flex;gap:8px">
+          <button id="ex-view-mat" onclick="setExView('materia')"
+            style="padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--navy);background:var(--navy);color:#fff;cursor:pointer">
+            <i class="fas fa-book"></i> Por Materia
+          </button>
+          <button id="ex-view-alu" onclick="setExView('alumno')"
+            style="padding:5px 14px;border-radius:16px;font-size:12px;font-weight:600;border:1.5px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer">
+            <i class="fas fa-user"></i> Por Alumno
+          </button>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="exportarExtraoPdf()">
+          <i class="fas fa-file-pdf"></i> Descargar PDF
         </button>
       </div>
 
@@ -1198,6 +1203,105 @@ function renderExPorMateria(d, wrap) {
     return;
   }
   wrap.innerHTML = html;
+}
+
+function exportarExtraoPdf() {
+  if (!_exData) { alert('Primero carga los datos del grupo.'); return; }
+  const d = _exData;
+  const grupo = d.grupo?.nombre || '';
+  const fecha = new Date().toLocaleDateString('es-MX', { day:'2-digit', month:'long', year:'numeric' });
+
+  const css = `
+    *{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:11px;color:#1e293b;margin:20px}
+    h2{margin:0 0 2px;font-size:15px;color:#1e2a4a}p.sub{margin:0 0 14px;color:#64748b;font-size:10px}
+    .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+    .sc{border:1px solid #e2e8f0;border-radius:6px;padding:8px 14px;text-align:center;min-width:100px}
+    .sv{font-size:18px;font-weight:800;color:#1e2a4a}.sl{font-size:9px;color:#64748b;margin-top:1px}
+    .block{margin-bottom:16px;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden}
+    .bh{background:#1e2a4a;color:#fff;padding:8px 12px;font-size:11px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+    .bh span{font-size:10px;opacity:.8}
+    .ah{background:#f1f5f9;padding:8px 12px;font-size:11px;font-weight:700;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between}
+    table{width:100%;border-collapse:collapse}
+    th{background:#f8fafc;padding:6px 10px;text-align:left;font-size:10px;font-weight:700;color:#475569;border-bottom:1px solid #e2e8f0}
+    th.c,td.c{text-align:center}
+    td{padding:6px 10px;border-bottom:1px solid #f1f5f9;font-size:10px}
+    tr:last-child td{border-bottom:none}
+    .ap{background:#dcfce7;color:#15803d;padding:1px 7px;border-radius:8px;font-size:9px;font-weight:700}
+    .rep{background:#fee2e2;color:#b91c1c;padding:1px 7px;border-radius:8px;font-size:9px;font-weight:700}
+    .pend{background:#fef3c7;color:#92400e;padding:1px 7px;border-radius:8px;font-size:9px;font-weight:700}
+    @media print{body{margin:10px}@page{margin:8mm}}`;
+
+  // Stats
+  const alumnosConExtrao = Object.values(d.byAlumno).filter(a => a.items.length).length;
+  const totalItems  = Object.values(d.byMateria).reduce((s,m) => s + m.alumnos.length, 0);
+  const capturados  = Object.values(d.byMateria).reduce((s,m) => s + m.alumnos.filter(a => a.extraoCap).length, 0);
+  const aprobados   = Object.values(d.byMateria).reduce((s,m) => s + m.alumnos.filter(a => a.aprobadoExtrao).length, 0);
+  const pendientes  = totalItems - capturados;
+
+  const statsHtml = `<div class="stats">
+    <div class="sc"><div class="sv">${d.alumnosArr.length}</div><div class="sl">Total alumnos</div></div>
+    <div class="sc"><div class="sv">${alumnosConExtrao}</div><div class="sl">En extraordinario</div></div>
+    <div class="sc"><div class="sv">${capturados}</div><div class="sl">Extrao capturado</div></div>
+    <div class="sc"><div class="sv">${pendientes}</div><div class="sl">Sin capturar</div></div>
+    <div class="sc"><div class="sv">${aprobados}</div><div class="sl">Aprobados extrao</div></div>
+  </div>`;
+
+  let body = '';
+
+  if (_exView === 'materia') {
+    d.materias.forEach(m => {
+      const nomN = NORM(m.nombre);
+      const alus = d.byMateria[nomN]?.alumnos || [];
+      if (!alus.length) return;
+      const cap  = alus.filter(a => a.extraoCap).length;
+      const ap   = alus.filter(a => a.aprobadoExtrao).length;
+      const pend = alus.filter(a => !a.extraoCap).length;
+      const rows = alus.map(a => {
+        const badge = a.extraoCap
+          ? (a.aprobadoExtrao ? `<span class="ap">APROBADO ${a.extraoV.toFixed(1)}</span>` : `<span class="rep">REPROBADO ${a.extraoV.toFixed(1)}</span>`)
+          : `<span class="pend">PENDIENTE</span>`;
+        return `<tr><td>${esc(a.folio)}</td><td style="font-weight:600">${esc(a.nombre)}</td><td class="c" style="font-weight:700;color:#b91c1c">${a.promRegular}</td><td class="c">${badge}</td></tr>`;
+      }).join('');
+      body += `<div class="block">
+        <div class="bh">${esc(m.nombre)}<span>${alus.length} reprobado${alus.length!==1?'s':''} · ${ap} aprobaron extrao · ${pend} pendiente${pend!==1?'s':''}</span></div>
+        <table><thead><tr><th>Folio</th><th>Alumno</th><th class="c">Prom. Regular</th><th class="c">Extraordinario</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>`;
+    });
+  } else {
+    Object.values(d.byAlumno)
+      .filter(a => a.items.length)
+      .sort((a,b) => (a.alumno.nombre||'').localeCompare(b.alumno.nombre||'','es'))
+      .forEach(entry => {
+        const { alumno, items } = entry;
+        const ap   = items.filter(i => i.aprobadoExtrao).length;
+        const pend = items.filter(i => !i.extraoCap).length;
+        const statusTxt = ap === items.length ? 'Todo aprobado' : pend ? `${pend} pendiente${pend!==1?'s':''}` : 'Reprobó extrao';
+        const rows = items.map(it => {
+          const badge = it.extraoCap
+            ? (it.aprobadoExtrao ? `<span class="ap">${it.extraoV.toFixed(1)} ✓</span>` : `<span class="rep">${it.extraoV.toFixed(1)} ✗</span>`)
+            : `<span class="pend">—</span>`;
+          return `<tr><td>${esc(it.materia.nombre)}</td><td class="c" style="font-weight:700;color:#b91c1c">${it.promRegular}</td><td class="c">${badge}</td></tr>`;
+        }).join('');
+        body += `<div class="block">
+          <div class="ah"><span style="font-weight:700">${esc(alumno.nombre)}</span><span style="color:#64748b">${esc(alumno.folio)} · ${items.length} materia${items.length!==1?'s':''} · ${statusTxt}</span></div>
+          <table><thead><tr><th>Materia</th><th class="c">Prom. Regular</th><th class="c">Extrao</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>`;
+      });
+  }
+
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+    <title>Control Extraordinarios — ${grupo}</title>
+    <style>${css}</style></head><body>
+    <h2>Control de Extraordinarios · ${esc(grupo)}</h2>
+    <p class="sub">Vista: ${_exView === 'materia' ? 'Por Materia' : 'Por Alumno'} &nbsp;·&nbsp; Generado: ${fecha}</p>
+    ${statsHtml}${body}
+    <script>window.onload=function(){setTimeout(function(){window.print()},400);window.onafterprint=function(){window.close()}}<\/script>
+    </bod${''}y></htm${''}l>`;
+
+  const win = window.open('', '_blank');
+  win.document.write(html);
+  win.document.close();
+  win.focus();
 }
 
 function renderExPorAlumno(d, wrap) {
